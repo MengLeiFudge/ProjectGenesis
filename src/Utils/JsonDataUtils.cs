@@ -1,115 +1,109 @@
+using System;
 using System.Collections.Generic;
-using CommonAPI.Systems;
-using HarmonyLib;
+using DSPCore;
 using UnityEngine;
-using xiaoye97;
 using static ProjectGenesis.Utils.JsonHelper;
-
-// ReSharper disable RemoveRedundantBraces
 
 namespace ProjectGenesis.Utils
 {
     internal static class JsonDataUtils
     {
-        internal static void ImportJson(int[] tableID)
+        private static readonly Dictionary<RecipeProto, int> OverflowMasks = new Dictionary<RecipeProto, int>();
+
+        internal static void UpdateOverflowMasks(string mode)
         {
-            ref Dictionary<int, IconToolNew.IconDesc> itemIconDescs =
-                ref AccessTools.StaticFieldRefAccess<Dictionary<int, IconToolNew.IconDesc>>(typeof(ProtoRegistry), "itemIconDescs");
+            if (OverflowMasks.Count == 0) return;
+            bool disableAll = string.Equals(mode, "2", StringComparison.Ordinal);
+            // 旧版“全开”仍按配方逐项判断可丢弃的产物，不能把主产物也设为可丢弃。
+            foreach (KeyValuePair<RecipeProto, int> pair in OverflowMasks)
+                pair.Key.SetOverflowMask(disableAll ? RecipeOverflowMasks.None : pair.Value);
 
-        #region TechProto
+            ProjectGenesis.Mod.RebuildRecipes();
+        }
 
-            foreach (TechProtoJson protoJson in GetJsonContent<TechProtoJson>("techs"))
+        internal static void ImportJson(ModContext mod, ProtoPhaseContext data, int[] tableID)
+        {
+            foreach (TechProtoJson json in GetJsonContent<TechProtoJson>("techs"))
             {
-                if (LDB.techs.Exist(protoJson.ID)) { protoJson.ToProto(LDB.techs.Select(protoJson.ID)); }
-                else { LDBTool.PreAddProto(protoJson.ToProto()); }
+                TechProto existing = data.GetTech(json.ID);
+                if (existing != null) json.ToProto(existing);
+                else data.RegisterTech(json.ToProto());
             }
 
-        #endregion
-
-        #region Mod ItemProto
-
-            foreach (ItemProtoJson protoJson in GetJsonContent<ItemProtoJson>("items_mod"))
+            foreach (ItemProtoJson json in GetJsonContent<ItemProtoJson>("items_mod"))
             {
-                protoJson.GridIndex = GetTableID(protoJson.GridIndex);
-                itemIconDescs.Add(protoJson.ID, IconDescUtils.GetIconDesc(protoJson.ID));
-                LDBTool.PreAddProto(protoJson.ToProto());
+                json.GridIndex = GetTableID(json.GridIndex);
+                data.RegisterItem(json.ToProto()).SetCargoIconDesc(IconDescUtils.GetIconDesc(json.ID));
             }
 
-        #endregion
-
-        #region Vanilla ItemProto
-
-            foreach (ItemProtoJson protoJson in GetJsonContent<ItemProtoJson>("items_vanilla"))
+            foreach (ItemProtoJson json in GetJsonContent<ItemProtoJson>("items_vanilla"))
             {
-                protoJson.GridIndex = GetTableID(protoJson.GridIndex);
-                ItemProto proto = LDB.items.Select(protoJson.ID);
-
-                if (proto.IconPath != protoJson.IconPath) { itemIconDescs.Add(protoJson.ID, IconDescUtils.GetIconDesc(protoJson.ID)); }
-
-                protoJson.ToProto(proto);
+                json.GridIndex = GetTableID(json.GridIndex);
+                ItemProto item = data.GetItem(json.ID);
+                if (item.IconPath != json.IconPath) mod.RegisterCargoIconDesc(item.ID, IconDescUtils.GetIconDesc(item.ID));
+                json.ToProto(item);
             }
 
-        #endregion
-
-        #region RecipeProto
-
-            foreach (RecipeProtoJson protoJson in GetJsonContent<RecipeProtoJson>("recipes"))
+            OverflowMasks.Clear();
+            foreach (RecipeProtoJson json in GetJsonContent<RecipeProtoJson>("recipes"))
             {
-                protoJson.GridIndex = GetTableID(protoJson.GridIndex);
-
-                if (LDB.recipes.Exist(protoJson.ID)) { protoJson.ToProto(LDB.recipes.Select(protoJson.ID)); }
-                else { LDBTool.PreAddProto(protoJson.ToProto()); }
+                json.GridIndex = GetTableID(json.GridIndex);
+                RecipeProto existing = data.GetRecipe(json.ID);
+                RecipeProto recipe = existing != null ? json.ToProto(existing) : data.RegisterRecipe(json.ToProto());
+                if (json.Overflow == RecipeOverflowMasks.None) continue;
+                OverflowMasks.Add(recipe, json.Overflow);
+                if (string.Equals(ProjectGenesis.ProductOverflowEntry.Value, "2", StringComparison.Ordinal))
+                    recipe.SetOverflowMask(RecipeOverflowMasks.None);
             }
 
-        #endregion
+            foreach (TutorialProtoJson json in GetJsonContent<TutorialProtoJson>("tutorials"))
+                data.RegisterTutorial(json.ToProto());
 
-        #region TutorialProto
-
-            foreach (TutorialProtoJson protoJson in GetJsonContent<TutorialProtoJson>("tutorials"))
+            var addedGoals = new List<GoalProto>();
+            foreach (GoalProtoJson json in GetJsonContent<GoalProtoJson>("goals"))
             {
-                LDBTool.PreAddProto(protoJson.ToProto());
+                if (LDB.goals.Exist(json.ID)) json.ToProto(LDB.goals.Select(json.ID));
+                else addedGoals.Add(json.ToProto());
             }
 
-        #endregion
-
-        #region GoalProto
-
-            foreach (GoalProtoJson protoJson in GetJsonContent<GoalProtoJson>("goals"))
+            if (addedGoals.Count > 0)
             {
-                if (LDB.goals.Exist(protoJson.ID)) { protoJson.ToProto(LDB.goals.Select(protoJson.ID)); }
-                else { LDBTool.PreAddProto(protoJson.ToProto()); }
+                int start = LDB.goals.dataArray.Length;
+                Array.Resize(ref LDB.goals.dataArray, start + addedGoals.Count);
+                for (int i = 0; i < addedGoals.Count; i++) LDB.goals.dataArray[start + i] = addedGoals[i];
+                LDB.goals.OnAfterDeserialize();
             }
 
-        #endregion
+            // 0.10.35: move the vanilla Dark Fog graviton lens out of occupied GenesisBook grid slots
+            if (LDB.items.Exist(ProtoID.I黑雾引力透镜)) LDB.items.Select(ProtoID.I黑雾引力透镜).GridIndex = GetTableID(4717);
+            if (LDB.recipes.Exist(ProtoID.R黑雾引力透镜)) LDB.recipes.Select(ProtoID.R黑雾引力透镜).GridIndex = GetTableID(4717);
 
             int GetTableID(int gridIndex)
             {
-                if (gridIndex >= 4000) { return (tableID[1] - 4) * 1000 + gridIndex; }
-
-                if (gridIndex >= 3000) { return (tableID[0] - 3) * 1000 + gridIndex; }
-
+                if (gridIndex >= 4000) return (tableID[1] - 4) * 1000 + gridIndex;
+                if (gridIndex >= 3000) return (tableID[0] - 3) * 1000 + gridIndex;
                 return gridIndex;
             }
         }
 
-        internal static void PrefabDescPostFix()
+        internal static void PrefabDescPostFix(ProtoPhaseContext data)
         {
-            PrefabDescJson[] prefabDescs = GetJsonContent<PrefabDescJson>("prefabDescs");
+            foreach (PrefabDescJson json in GetJsonContent<PrefabDescJson>("prefabDescs"))
+            {
+                if (json.ModelID == ProtoID.M大气采集器) CopyModelUtils.AddAtmosphericCollectStation(data, json);
+                else json.ToPrefabDesc((data.GetModel(json.ModelID) ?? LDB.models.Select(json.ModelID)).prefabDesc);
+            }
 
-            foreach (PrefabDescJson json in prefabDescs) { json.ToPrefabDesc(LDB.models.Select(json.ModelID).prefabDesc); }
-
-            PrefabDesc megaPumper = LDB.models.Select(ProtoID.M大抽水机).prefabDesc;
-            megaPumper.waterPoints = new[] { Vector3.zero, };
-            megaPumper.portPoses = new[] { megaPumper.portPoses[0], };
+            PrefabDesc megaPumper = (data.GetModel(ProtoID.M大抽水机) ?? LDB.models.Select(ProtoID.M大抽水机)).prefabDesc;
+            megaPumper.waterPoints = new[] { Vector3.zero };
+            megaPumper.portPoses = new[] { megaPumper.portPoses[0] };
         }
 
         internal static void ApplyGoalsChild()
         {
-            // ReSharper disable once LoopCanBePartlyConvertedToQuery
-            foreach (GoalProtoJson protoJson in GetJsonContent<GoalProtoJson>("goals"))
-            {
-                if (LDB.goals.Exist(protoJson.ID)) { LDB.goals.Select(protoJson.ID).Childs = protoJson.Childs ?? new int[]{}; }
-            }
+            foreach (GoalProtoJson json in GetJsonContent<GoalProtoJson>("goals"))
+                if (LDB.goals.Exist(json.ID))
+                    LDB.goals.Select(json.ID).Childs = json.Childs ?? Array.Empty<int>();
         }
     }
 }
