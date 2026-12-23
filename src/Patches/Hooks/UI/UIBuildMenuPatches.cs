@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
+using DSPCore;
 using HarmonyLib;
 using ProjectGenesis.Utils;
 using UnityEngine;
@@ -66,7 +67,7 @@ namespace ProjectGenesis.Patches
         private static void OnCategoryButtonClick() => UIRoot.instance.uiGame.buildMenu.OnCategoryButtonClick(12);
 
         [HarmonyPatch(typeof(UIBuildMenu), nameof(UIBuildMenu._OnUpdate))]
-        [HarmonyTranspiler]
+        [HarmonyTranspiler, HarmonyAfter(DSPCorePlugin.PluginGuid)]
         public static IEnumerable<CodeInstruction> UIBuildMenu_OnUpdate_Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             var matcher = new CodeMatcher(instructions);

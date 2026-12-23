@@ -51,20 +51,26 @@ namespace ProjectGenesis.Compatibility
             PreloaderInstalled = PlanetBirthResourcePoints.HasInjectedSlots;
 
             ModContext mod = DspCore.Bind(this);
+            mod.DataPostLoad(_ => HarmonyLogPatches.FlushErrors());
             mod.DataPostLoad(_ => OnMainMenuOpen(), options => options.Priority = int.MaxValue);
             if (PreloaderInstalled) AwakeCompatibilityPatchers(mod);
         }
 
         public static void AwakeCompatibilityPatchers(ModContext mod)
         {
-            PlanetVeinUtilization.Awake(mod);
+            mod.Patch("compat.planet-vein-utilization", () => PlanetVeinUtilization.Awake(mod),
+                options => options.RequirePlugin(PlanetVeinUtilization.GUID));
             BlueprintTweaks.Awake();
             PlanetwideMining.Awake();
             FastTravelEnabler.Awake();
-            LazyOutposting.Awake();
-            WeaponPlus.Awake();
+            mod.Patch("compat.lazy-outposting", LazyOutposting.Awake,
+                options => options.RequirePlugin(LazyOutposting.GUID));
+            mod.Patch("compat.weapon-plus", WeaponPlus.Awake,
+                options => options.RequirePlugin(WeaponPlus.GUID));
 
-            if (Chainloader.PluginInfos.ContainsKey(GalacticScale.GUID)) GalacticScale.Awake();
+            if (Chainloader.PluginInfos.ContainsKey(GalacticScale.GUID))
+                mod.Patch("compat.galactic-scale", GalacticScale.Awake,
+                    options => options.RequirePlugin(GalacticScale.GUID));
         }
 
         public static void OnMainMenuOpen()

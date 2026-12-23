@@ -83,10 +83,6 @@ namespace ProjectGenesis
             mod.Resources.MountResourceAssembly("ProjectGenesis.Resource.Sprites.", "Assets/texpack/");
             mod.Resources.MountAssetBundle("genesis-models", "Assets/genesis-models/", "Assets/genesis-models");
             mod.Resources.MountAssetBundle("genesis-models-lab", "Assets/genesis-models-lab/", "Assets/genesis-models");
-            SwapShaderPatches.AddSwapShaderMapping("VF Shaders/Forward/PBR Standard Vein Stone",
-                Resources.Load<Shader>("Assets/genesis-models/shaders/PBR Standard Vein Stone COLOR"));
-            SwapShaderPatches.AddSwapShaderMapping("VF Shaders/Forward/PBR Standard Vein Metal",
-                Resources.Load<Shader>("Assets/genesis-models/shaders/PBR Standard Vein Metal COLOR"));
             SwapShaderPatches.AddSwapShaderMapping("VF Shaders/Forward/PBR Standard Vertex Toggle Lab",
                 Resources.Load<Shader>("Assets/genesis-models-lab/shaders/PBR Standard Vertex Toggle Lab REPLACE"));
 
@@ -104,12 +100,16 @@ namespace ProjectGenesis
             });
             MultiplayerPackets.Register(mod);
             MegaAssemblerPatches.RegisterBlueprints(mod);
+            QuantumStoragePatches.RegisterBlueprints(mod);
             recipeMatchers = MegaAssemblerPatches.RegisterRecipeMatchers(mod);
 
-            var harmony = new Harmony(MODGUID);
-            foreach (Type type in mod.Assembly.GetTypes())
-                if (type.Namespace?.StartsWith("ProjectGenesis.Patches", StringComparison.Ordinal) == true)
-                    harmony.PatchAll(type);
+            mod.Patch("genesis.patches", () =>
+            {
+                var harmony = new Harmony(MODGUID);
+                foreach (Type type in mod.Assembly.GetTypes())
+                    if (type.Namespace?.StartsWith("ProjectGenesis.Patches", StringComparison.Ordinal) == true)
+                        harmony.PatchAll(type);
+            }, options => options.Description = "ProjectGenesis runtime Harmony patches");
 
             TableID = new[]
             {

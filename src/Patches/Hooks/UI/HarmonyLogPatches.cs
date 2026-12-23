@@ -1,6 +1,5 @@
 ﻿using System.Collections.Concurrent;
 using BepInEx.Logging;
-using HarmonyLib;
 
 namespace ProjectGenesis.Patches
 {
@@ -23,9 +22,7 @@ namespace ProjectGenesis.Patches
     {
         private static bool _finished;
 
-        [HarmonyPatch(typeof(VFPreload), nameof(VFPreload.InvokeOnLoadWorkEnded))]
-        [HarmonyPostfix]
-        public static void InvokeOnLoadWorkEnded()
+        internal static void FlushErrors()
         {
             if (_finished) return;
 
