@@ -1,8 +1,12 @@
 ﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using Newtonsoft.Json;
+using System.Text;
+using DSPCore;
 using UnityEngine;
 
 // ReSharper disable InconsistentNaming
@@ -18,13 +22,15 @@ namespace ProjectGenesis.Utils
     {
         private static readonly Assembly Assembly = Assembly.GetExecutingAssembly();
 
-        internal static T[] GetJsonContent<T>(string json) =>
-            JsonConvert.DeserializeObject<T[]>(new StreamReader(Assembly.GetManifestResourceStream($"ProjectGenesis.data.{json}.json"))
-               .ReadToEnd());
+        internal static T[] GetJsonContent<T>(string json) where T : new()
+        {
+            using Stream stream = Assembly.GetManifestResourceStream($"ProjectGenesis.data.{json}.json")
+                ?? throw new InvalidOperationException($"Missing embedded json resource: ProjectGenesis.data.{json}.json");
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            return SimpleJson.DeserializeArray<T>(reader.ReadToEnd());
+        }
 
-        internal static string SerializeObject(object obj) =>
-            JsonConvert.SerializeObject(obj, Formatting.Indented,
-                new JsonSerializerSettings { ReferenceLoopHandling = ReferenceLoopHandling.Ignore, });
+        internal static string SerializeObject(object obj) => SimpleJson.Serialize(obj);
 
         internal static void ExportAsJson(string path)
         {
@@ -186,8 +192,8 @@ namespace ProjectGenesis.Utils
             public int Type { get; set; }
             public int GridIndex { get; set; }
             public int Time { get; set; }
-            public EOverflowFlag Overflow { get; set; }
-            public int PowerFactor { get; set; }
+            public int Overflow { get; set; }
+            public int PowerFactor { get; set; } = 1;
             public int[] Input { get; set; }
             public int[] InCounts { get; set; }
             public int[] Output { get; set; }
@@ -205,8 +211,8 @@ namespace ProjectGenesis.Utils
                     Handcraft = i.Handcraft,
                     Type = (int)i.Type,
                     Time = i.TimeSpend,
-                    Overflow = (EOverflowFlag)i.Overflow,
-                    PowerFactor = i.PowerFactor,
+                    Overflow = i.GetOverflowMask(),
+                    PowerFactor = i.GetPowerFactor(),
                     Input = i.Items ?? Array.Empty<int>(),
                     InCounts = i.ItemCounts ?? Array.Empty<int>(),
                     Output = i.Results ?? Array.Empty<int>(),
@@ -228,8 +234,7 @@ namespace ProjectGenesis.Utils
                 proto.Handcraft = Handcraft;
                 proto.Type = (global::ERecipeType)Type;
                 proto.TimeSpend = Time;
-                proto.Overflow = (int)Overflow;
-                proto.PowerFactor = PowerFactor;
+                proto.SetPowerFactor(PowerFactor > 1 ? PowerFactor : 1).SetOverflowMask(Overflow);
                 proto.Items = Input;
                 proto.ItemCounts = InCounts;
                 proto.Results = Output ?? Array.Empty<int>();
@@ -725,6 +730,346 @@ namespace ProjectGenesis.Utils
                 if (waterTypes != null) desc.waterTypes = waterTypes;
 
                 if (turretMinAttackRange != null) desc.turretMinAttackRange = turretMinAttackRange.Value;
+            }
+        }
+
+        private static class SimpleJson
+        {
+            private static readonly Dictionary<Type, Dictionary<string, PropertyInfo>> PropertyCache =
+                new Dictionary<Type, Dictionary<string, PropertyInfo>>();
+
+            internal static T[] DeserializeArray<T>(string json) where T : new()
+            {
+                var parser = new Parser(json);
+                object root = parser.ParseValue();
+                if (!(root is List<object> list)) return Array.Empty<T>();
+
+                Dictionary<string, PropertyInfo> props = GetProperties(typeof(T));
+                var result = new T[list.Count];
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var instance = new T();
+                    if (list[i] is Dictionary<string, object> obj)
+                    {
+                        foreach (KeyValuePair<string, object> pair in obj)
+                        {
+                            if (!props.TryGetValue(pair.Key, out PropertyInfo prop) || !prop.CanWrite) continue;
+                            prop.SetValue(instance, ConvertValue(pair.Value, prop.PropertyType));
+                        }
+                    }
+
+                    result[i] = instance;
+                }
+
+                return result;
+            }
+
+            internal static string Serialize(object value)
+            {
+                var sb = new StringBuilder();
+                WriteValue(sb, value, 0);
+                return sb.ToString();
+            }
+
+            private static Dictionary<string, PropertyInfo> GetProperties(Type type)
+            {
+                if (PropertyCache.TryGetValue(type, out Dictionary<string, PropertyInfo> cached)) return cached;
+                var map = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
+                foreach (PropertyInfo prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                    if (prop.CanWrite) map[prop.Name] = prop;
+                PropertyCache[type] = map;
+                return map;
+            }
+
+            private static object ConvertValue(object raw, Type targetType)
+            {
+                if (raw == null) return null;
+                Type underlying = Nullable.GetUnderlyingType(targetType) ?? targetType;
+                if (underlying == typeof(string)) return Convert.ToString(raw, CultureInfo.InvariantCulture);
+                if (underlying == typeof(bool)) return raw is bool b ? b : Convert.ToBoolean(raw, CultureInfo.InvariantCulture);
+                if (underlying == typeof(int)) return Convert.ToInt32(raw, CultureInfo.InvariantCulture);
+                if (underlying == typeof(long)) return Convert.ToInt64(raw, CultureInfo.InvariantCulture);
+                if (underlying == typeof(float)) return Convert.ToSingle(raw, CultureInfo.InvariantCulture);
+                if (underlying == typeof(double)) return Convert.ToDouble(raw, CultureInfo.InvariantCulture);
+                if (underlying.IsEnum)
+                    return raw is string s
+                        ? Enum.Parse(underlying, s, true)
+                        : Enum.ToObject(underlying, Convert.ToInt32(raw, CultureInfo.InvariantCulture));
+                if (underlying.IsArray && raw is List<object> list)
+                {
+                    Type elem = underlying.GetElementType()!;
+                    Array array = Array.CreateInstance(elem, list.Count);
+                    for (int i = 0; i < list.Count; i++) array.SetValue(ConvertValue(list[i], elem), i);
+                    return array;
+                }
+
+                return raw;
+            }
+
+            private static void WriteValue(StringBuilder sb, object value, int indent)
+            {
+                switch (value)
+                {
+                    case null:
+                        sb.Append("null");
+                        return;
+                    case string s:
+                        WriteString(sb, s);
+                        return;
+                    case bool b:
+                        sb.Append(b ? "true" : "false");
+                        return;
+                    case int i:
+                        sb.Append(i.ToString(CultureInfo.InvariantCulture));
+                        return;
+                    case long l:
+                        sb.Append(l.ToString(CultureInfo.InvariantCulture));
+                        return;
+                    case float f:
+                        sb.Append(f.ToString("R", CultureInfo.InvariantCulture));
+                        return;
+                    case double d:
+                        sb.Append(d.ToString("R", CultureInfo.InvariantCulture));
+                        return;
+                    case Enum e:
+                        sb.Append(Convert.ToInt32(e, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture));
+                        return;
+                    case IEnumerable enumerable:
+                    {
+                        sb.Append('[');
+                        bool first = true;
+                        foreach (object item in enumerable)
+                        {
+                            if (!first) sb.Append(',');
+                            first = false;
+                            sb.AppendLine();
+                            AppendIndent(sb, indent + 2);
+                            WriteValue(sb, item, indent + 2);
+                        }
+
+                        if (!first)
+                        {
+                            sb.AppendLine();
+                            AppendIndent(sb, indent);
+                        }
+
+                        sb.Append(']');
+                        return;
+                    }
+                    default:
+                    {
+                        sb.Append('{');
+                        PropertyInfo[] props = value.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
+                        bool first = true;
+                        foreach (PropertyInfo prop in props)
+                        {
+                            if (!prop.CanRead) continue;
+                            if (!first) sb.Append(',');
+                            first = false;
+                            sb.AppendLine();
+                            AppendIndent(sb, indent + 2);
+                            WriteString(sb, prop.Name);
+                            sb.Append(": ");
+                            WriteValue(sb, prop.GetValue(value), indent + 2);
+                        }
+
+                        if (!first)
+                        {
+                            sb.AppendLine();
+                            AppendIndent(sb, indent);
+                        }
+
+                        sb.Append('}');
+                        return;
+                    }
+                }
+            }
+
+            private static void AppendIndent(StringBuilder sb, int count) => sb.Append(' ', count);
+
+            private static void WriteString(StringBuilder sb, string value)
+            {
+                sb.Append('"');
+                foreach (char c in value)
+                {
+                    switch (c)
+                    {
+                        case '"': sb.Append("\\\""); break;
+                        case '\\': sb.Append("\\\\"); break;
+                        case '\b': sb.Append("\\b"); break;
+                        case '\f': sb.Append("\\f"); break;
+                        case '\n': sb.Append("\\n"); break;
+                        case '\r': sb.Append("\\r"); break;
+                        case '\t': sb.Append("\\t"); break;
+                        default:
+                            if (c < 0x20) sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                            else sb.Append(c);
+                            break;
+                    }
+                }
+
+                sb.Append('"');
+            }
+
+            private struct Parser
+            {
+                private readonly string text;
+                private int pos;
+
+                internal Parser(string text)
+                {
+                    this.text = text ?? throw new ArgumentNullException(nameof(text));
+                    pos = 0;
+                    if (this.text.Length > 0 && this.text[0] == '\uFEFF') pos = 1;
+                }
+
+                internal object ParseValue()
+                {
+                    SkipWhitespace();
+                    if (pos >= text.Length) throw new FormatException("Unexpected end of JSON.");
+                    return text[pos] switch
+                    {
+                        '{' => ParseObject(),
+                        '[' => ParseArray(),
+                        '"' => ParseString(),
+                        't' => ParseLiteral("true", true),
+                        'f' => ParseLiteral("false", false),
+                        'n' => ParseLiteral("null", null),
+                        _ => ParseNumber(),
+                    };
+                }
+
+                private Dictionary<string, object> ParseObject()
+                {
+                    var obj = new Dictionary<string, object>(StringComparer.Ordinal);
+                    pos++; // '{'
+                    SkipWhitespace();
+                    if (pos < text.Length && text[pos] == '}')
+                    {
+                        pos++;
+                        return obj;
+                    }
+
+                    while (true)
+                    {
+                        SkipWhitespace();
+                        string key = ParseString();
+                        SkipWhitespace();
+                        if (pos >= text.Length || text[pos++] != ':') throw new FormatException($"Expected ':' at position {pos}.");
+                        obj[key] = ParseValue();
+                        SkipWhitespace();
+                        if (pos >= text.Length) throw new FormatException("Unterminated JSON object.");
+                        char c = text[pos++];
+                        if (c == '}') return obj;
+                        if (c != ',') throw new FormatException($"Expected ',' or '}}' at position {pos - 1}.");
+                    }
+                }
+
+                private List<object> ParseArray()
+                {
+                    var list = new List<object>();
+                    pos++; // '['
+                    SkipWhitespace();
+                    if (pos < text.Length && text[pos] == ']')
+                    {
+                        pos++;
+                        return list;
+                    }
+
+                    while (true)
+                    {
+                        list.Add(ParseValue());
+                        SkipWhitespace();
+                        if (pos >= text.Length) throw new FormatException("Unterminated JSON array.");
+                        char c = text[pos++];
+                        if (c == ']') return list;
+                        if (c != ',') throw new FormatException($"Expected ',' or ']' at position {pos - 1}.");
+                    }
+                }
+
+                private string ParseString()
+                {
+                    if (pos >= text.Length || text[pos++] != '"') throw new FormatException($"Expected '\"' at position {pos}.");
+                    var sb = new StringBuilder();
+                    while (pos < text.Length)
+                    {
+                        char c = text[pos++];
+                        if (c == '"') return sb.ToString();
+                        if (c != '\\')
+                        {
+                            sb.Append(c);
+                            continue;
+                        }
+
+                        if (pos >= text.Length) throw new FormatException("Unterminated string escape.");
+                        char esc = text[pos++];
+                        switch (esc)
+                        {
+                            case '"': sb.Append('"'); break;
+                            case '\\': sb.Append('\\'); break;
+                            case '/': sb.Append('/'); break;
+                            case 'b': sb.Append('\b'); break;
+                            case 'f': sb.Append('\f'); break;
+                            case 'n': sb.Append('\n'); break;
+                            case 'r': sb.Append('\r'); break;
+                            case 't': sb.Append('\t'); break;
+                            case 'u':
+                                if (pos + 4 > text.Length) throw new FormatException("Invalid unicode escape.");
+                                sb.Append((char)int.Parse(text.Substring(pos, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+                                pos += 4;
+                                break;
+                            default:
+                                throw new FormatException($"Invalid escape character '\\{esc}' at position {pos - 1}.");
+                        }
+                    }
+
+                    throw new FormatException("Unterminated JSON string.");
+                }
+
+                private object ParseLiteral(string literal, object value)
+                {
+                    if (pos + literal.Length > text.Length || string.CompareOrdinal(text, pos, literal, 0, literal.Length) != 0)
+                        throw new FormatException($"Invalid JSON literal at position {pos}.");
+                    pos += literal.Length;
+                    return value;
+                }
+
+                private object ParseNumber()
+                {
+                    int start = pos;
+                    bool isFloat = false;
+                    if (pos < text.Length && text[pos] == '-') pos++;
+                    while (pos < text.Length && text[pos] >= '0' && text[pos] <= '9') pos++;
+                    if (pos < text.Length && text[pos] == '.')
+                    {
+                        isFloat = true;
+                        pos++;
+                        while (pos < text.Length && text[pos] >= '0' && text[pos] <= '9') pos++;
+                    }
+
+                    if (pos < text.Length && (text[pos] == 'e' || text[pos] == 'E'))
+                    {
+                        isFloat = true;
+                        pos++;
+                        if (pos < text.Length && (text[pos] == '+' || text[pos] == '-')) pos++;
+                        while (pos < text.Length && text[pos] >= '0' && text[pos] <= '9') pos++;
+                    }
+
+                    string slice = text.Substring(start, pos - start);
+                    if (isFloat) return double.Parse(slice, NumberStyles.Float, CultureInfo.InvariantCulture);
+                    if (long.TryParse(slice, NumberStyles.Integer, CultureInfo.InvariantCulture, out long l)) return l;
+                    return double.Parse(slice, NumberStyles.Float, CultureInfo.InvariantCulture);
+                }
+
+                private void SkipWhitespace()
+                {
+                    while (pos < text.Length)
+                    {
+                        char c = text[pos];
+                        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') pos++;
+                        else break;
+                    }
+                }
             }
         }
     }
