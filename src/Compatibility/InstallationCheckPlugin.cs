@@ -1,9 +1,8 @@
 ﻿using System.IO;
-using System.Reflection;
 using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Bootstrap;
-using HarmonyLib;
+using DSPCore;
 using ProjectGenesis.Patches;
 using ProjectGenesis.Utils;
 using UnityEngine;
@@ -19,6 +18,7 @@ namespace ProjectGenesis.Compatibility
     ///     special thanks for https://github.com/kremnev8/DSP-Mods/blob/master/Mods/BlueprintTweaks/InstallationChecker.cs
     /// </summary>
     [BepInPlugin(MODGUID, MODNAME, ProjectGenesis.VERSION)]
+    [BepInDependency(DSPCorePlugin.PluginGuid)]
     [BepInDependency(BlueprintTweaks.GUID, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(MoreMegaStructure.GUID, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(GalacticScale.GUID, BepInDependency.DependencyFlags.SoftDependency)]
@@ -48,23 +48,19 @@ namespace ProjectGenesis.Compatibility
 
             BepinExVersionMatch = currentVersion == PreferBepinExVersion;
 
-            FieldInfo birthResourcePoint2 = AccessTools.DeclaredField(typeof(PlanetData), nameof(PlanetData.birthResourcePoint2));
-            PreloaderInstalled = birthResourcePoint2 != null;
+            PreloaderInstalled = PlanetBirthResourcePoints.HasInjectedSlots;
 
-            new Harmony(MODGUID).Patch(AccessTools.Method(typeof(VFPreload), nameof(VFPreload.InvokeOnLoadWorkEnded)), null,
-                new HarmonyMethod(typeof(InstallationCheckPlugin), nameof(OnMainMenuOpen)) { priority = Priority.Last, });
-
-            AwakeCompatibilityPatchers();
+            ModContext mod = DspCore.Bind(this);
+            mod.DataPostLoad(_ => OnMainMenuOpen(), options => options.Priority = int.MaxValue);
+            if (PreloaderInstalled) AwakeCompatibilityPatchers(mod);
         }
 
-        public static void AwakeCompatibilityPatchers()
+        public static void AwakeCompatibilityPatchers(ModContext mod)
         {
-            MoreMegaStructure.Awake();
-            PlanetVeinUtilization.Awake();
+            PlanetVeinUtilization.Awake(mod);
             BlueprintTweaks.Awake();
             PlanetwideMining.Awake();
             FastTravelEnabler.Awake();
-            GigaStationsUpdated.Awake();
             LazyOutposting.Awake();
             WeaponPlus.Awake();
 
@@ -79,7 +75,7 @@ namespace ProjectGenesis.Compatibility
 
             string msg = null;
 
-            if (ProjectGenesis.ShowMessageBoxEntry.Value) msg = "GenesisBookLoadMessage";
+            if (ProjectGenesis.ShowMessageBoxEntry?.Value == true) msg = "GenesisBookLoadMessage";
 
             if (!ProjectGenesis.LoadCompleted) msg = "ProjectGenesisNotLoaded";
 
