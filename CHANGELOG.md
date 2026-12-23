@@ -5,6 +5,7 @@
   + 化工调整：移除氯碱 / 盐酸 / 食盐 / 烧碱与四氢 / JP-10 链；新增萤石 / 氢氟酸链。
   + 配方、物品位置与命名体系对齐。
   + 修复：3.3 引导崩溃、熔盐堆建造与产物、发电钩子、切档泄漏。
+  + 框架：迁移至 DSPCore 0.3.0，拆分 `ProjectGenesis.Resource.dll` 多语言与资源包，移除旧框架与独立预加载器硬依赖，改用零 Nebula 硬依赖联机同步。
   + 许可：代码 GPL-3.0（含 §7 附加条款）；美术资产保留权利。
 
   + Planetary themes: 20 themes with six multipliers (water pumping / atmospheric collection / thermal power / wind power / organic chemistry / proliferator efficiency); Lava and Ice planets apply ±25% temperature modifiers to smelting/chemistry; 6 themes grant atmospheric byproducts.
@@ -13,6 +14,7 @@
   + Chemistry changes: removed the chlor-alkali / hydrochloric acid / salt / caustic soda and JP-10 chains; added fluorite / hydrofluoric acid.
   + Recipe, item position and naming alignment.
   + Fixes: 3.3 startup crash, Molten Salt Reactor construction/output, power hooks, save-switch leaks.
+  + Framework: migrated to DSPCore 0.3.0, extracted `ProjectGenesis.Resource.dll` companion resource/locale assembly, removed legacy framework and standalone preloader hard dependencies, and switched to zero-Nebula multiplayer sync.
   + License: code under GPL-3.0 (with §7 additional terms); art assets all rights reserved.
 
 - v3.2.3

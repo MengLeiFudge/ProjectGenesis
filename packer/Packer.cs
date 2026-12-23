@@ -3,7 +3,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
-using Newtonsoft.Json;
 
 namespace ProjectGenesis
 {
@@ -23,7 +22,7 @@ namespace ProjectGenesis
 
             var manifestObject = IsDebugBuild ? ManifestObject.DebugObject() : ManifestObject.ReleaseObject();
 
-            File.WriteAllText(Path.Combine(releasePath, "manifest.json"), JsonConvert.SerializeObject(manifestObject, Formatting.Indented));
+            File.WriteAllText(Path.Combine(releasePath, "manifest.json"), manifestObject.ToJson(), new UTF8Encoding(false));
 
             var zipName = new StringBuilder(80).Append(manifestObject.Name).Append("-v").Append(ProjectGenesis.VERSION)
                .Append(IsDebugBuild ? $"-{ProjectGenesis.DEBUGVERSION}" : "").Append(".zip").ToString();
@@ -42,20 +41,40 @@ namespace ProjectGenesis
 
     public class ManifestObject
     {
-        [JsonProperty("name")] public string Name { get; set; }
+        public string Name { get; set; }
 
-        [JsonProperty("version_number")] public string VersionNumber { get; set; }
+        public string VersionNumber { get; set; }
 
-        [JsonProperty("website_url")] public string WebsiteURL { get; set; } = "https://github.com/Awbugl/ProjectGenesis";
+        public string WebsiteURL { get; set; } = "https://github.com/Awbugl/ProjectGenesis";
 
-        [JsonProperty("description")] public string Description { get; set; }
+        public string Description { get; set; }
 
-        [JsonProperty("dependencies")]
         public string[] Dependencies { get; set; } =
         {
-            "CommonAPI-CommonAPI-1.6.7", "nebula-NebulaMultiplayerModApi-2.1.0", "starfi5h-ErrorAnalyzer-1.3.3",
-            "Shad0wlife-AssemblerUI-3.0.0",
+            "DSPModding-DSPCore-0.3.0",
         };
+
+        internal string ToJson()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("{");
+            sb.Append("  \"name\": \"").Append(Escape(Name)).AppendLine("\",");
+            sb.Append("  \"version_number\": \"").Append(Escape(VersionNumber)).AppendLine("\",");
+            sb.Append("  \"website_url\": \"").Append(Escape(WebsiteURL)).AppendLine("\",");
+            sb.Append("  \"description\": \"").Append(Escape(Description)).AppendLine("\",");
+            sb.AppendLine("  \"dependencies\": [");
+            for (int i = 0; i < Dependencies.Length; i++)
+            {
+                sb.Append("    \"").Append(Escape(Dependencies[i])).Append("\"");
+                sb.AppendLine(i + 1 < Dependencies.Length ? "," : "");
+            }
+            sb.AppendLine("  ]");
+            sb.Append("}");
+            return sb.ToString();
+        }
+
+        private static string Escape(string value) =>
+            (value ?? string.Empty).Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n");
 
         internal static ManifestObject DebugObject()
         {

@@ -398,3 +398,6 @@ FodyWeavers.xsd
 lib/Assembly-CSharp-publicized.dll
 lib/GalacticScale-publicized.dll
 DefaultPath.props
+
+# local tooling scratch
+.codex/

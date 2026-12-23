@@ -23,14 +23,16 @@ or open an issue via [GitHub](https://github.com/Awbugl/ProjectGenesis).
 * [Harmony](https://harmony.pardeike.net/articles/intro.html)，修改游戏运行逻辑
 * [BepInEx](https://thunderstore.io/c/dyson-sphere-program/p/xiaoye97/BepInEx/)
   ，5.4.18无法正确处理Harmony的部分Transpiler，由于创世大量使用Transpiler，强烈建议使用5.4.17
-* [LDBTool](https://thunderstore.io/c/dyson-sphere-program/p/xiaoye97/LDBTool/)，向戴森球计划添加物品、配方、科技等
-* [CommonAPI](https://thunderstore.io/c/dyson-sphere-program/p/CommonAPI/CommonAPI/)，向戴森球计划添加物品、配方、科技等
+* DSPCore（0.3.0+），提供原型注册、资源与多语言挂载、存档、配置与可选联机同步
 
-2. 打开本项目，将`DefaultPath.props.example`复制到`DefaultPath.props`。
-3. 修改`DefaultPath.props`中的BepinExPath和DSPAssemblyPath，使其与您的实际路径一致，然后关闭/卸载项目。
-4. 在R2中打开与上一步一致的Profile，在ConfigEditor中搜索`BepInEx.cfg`，修改Preloader-DumpAssemblies为true。
-5. 通过R2启动一次游戏（需要启用创世之书），将会自动生成`BepInEx\DumpedAssemblies\DSPGAME\Assembly-CSharp.dll`。
-6. 重新打开本项目，会自动在项目内生成`lib\Assembly-CSharp-publicized.dll`。至此，准备工作已经完成。现在项目不应有任何报错。
+2. 复制 `DefaultPath.props.example` 为 `DefaultPath.props`，填入带末尾反斜杠的 `DSPAssemblyPath` 和 `BepinExPath`。
+3. 使用 `lib\BepInEx.AssemblyPublicizer.Cli.exe` 将 GalacticScale DLL 公开化为 `lib\GalacticScale-publicized.dll`（兼容层编译需要，游戏运行时可选）。
+4. 在 Visual Studio 开发者命令行执行以下命令构建资源程序集与主项目（可通过 `DSPCoreDir` 指定 `DSPCore.dll` 所在目录；主项目会在中间目录自动公开化原版 `Assembly-CSharp.dll`，本地构建默认不改动游戏目录）：
+
+```bat
+dotnet build Resource\ProjectGenesis.Resource.csproj -c Debug
+msbuild ProjectGenesis.csproj -restore -p:Configuration=Debug -p:DeployOnBuild=false -p:DSPCoreDir="path\to\DSPCore"
+```
 
 ## How to start
 
@@ -40,17 +42,13 @@ or open an issue via [GitHub](https://github.com/Awbugl/ProjectGenesis).
 * [Harmony](https://harmony.pardeike.net/articles/intro.html), Modify the game's runtime logic
 * [BepInEx](https://thunderstore.io/c/dyson-sphere-program/p/xiaoye97/BepInEx/), 5.4.18 can't handle some of Harmony's
   Transpiler correctly, so 5.4.17 is highly recommended due to lots of Transpilers in this project.
-* [LDBTool](https://thunderstore.io/c/dyson-sphere-program/p/xiaoye97/LDBTool/), Adds items, recipes, technologies, etc.
-  to the Dyson Sphere Program.
-* [CommonAPI](https://thunderstore.io/c/dyson-sphere-program/p/CommonAPI/CommonAPI/), Add items, recipes, technologies,
-  etc. to the Dyson Sphere Program.
+* DSPCore (0.3.0+) provides prototype registration, resource/locale mounting, saves, options and optional multiplayer sync.
 
-2. Open this project, copy `DefaultPath.props.example` to `DefaultPath.props`.
-3. Modify the BepinExPath and DSPAssemblyPath in `DefaultPath.props` to match your actual paths, then
-   close/uninstall the project.
-4. Open a Profile in R2 that matches the previous step, search for `BepInEx.cfg` in the ConfigEditor, and change
-   Preloader-DumpAssemblies to true.
-5. Launch the game once through R2 (need to enable Genesis Book), it will automatically generate
-   `BepInEx\DumpedAssemblies\DSPGAME\Assembly-CSharp.dll`.
-6. Re-open the project, it will automatically generate `lib\Assembly-CSharp-publicized.dll` in the project. So, the
-   preparation work has been completed. The project should not report any errors now.
+2. Copy `DefaultPath.props.example` to `DefaultPath.props`. Set `DSPAssemblyPath` and `BepinExPath` with trailing backslashes.
+3. Use `lib\BepInEx.AssemblyPublicizer.Cli.exe` to publicize the GalacticScale DLL as `lib\GalacticScale-publicized.dll`. The compatibility code needs it at compile time. GalacticScale is optional in the game.
+4. Run these commands in a Visual Studio Developer Command Prompt. Set `DSPCoreDir` to the directory containing `DSPCore.dll`. The main project publicizes the vanilla `Assembly-CSharp.dll` in its intermediate output directory. DSPCore provides the extra birth resource slots at runtime. Local builds leave the game profile untouched by default.
+
+```bat
+dotnet build Resource\ProjectGenesis.Resource.csproj -c Debug
+msbuild ProjectGenesis.csproj -restore -p:Configuration=Debug -p:DeployOnBuild=false -p:DSPCoreDir="path\to\DSPCore"
+```
