@@ -1,4 +1,4 @@
-﻿using CommonAPI.Systems;
+﻿using DSPCore;
 using ProjectGenesis.Utils;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,7 +11,7 @@ namespace ProjectGenesis.Patches
     ///     special thanks to https://github.com/hetima/DSP_PlanetFinder/tree/main/PlanetFinder
     ///     special thanks to https://github.com/starfi5h/DSP_Mod_Support/tree/main/FactoryLocator/src/UI
     /// </summary>
-    public class UIPlanetFocusWindow : ManualBehaviour
+    public class UIPlanetFocusWindow : UiWindow
     {
         internal static int CurPlanetId;
         private static Sprite _tagNotSelectedSprite;
@@ -23,17 +23,20 @@ namespace ProjectGenesis.Patches
         private readonly Text[] _iconTexts = new Text[FocusMaxCount];
 
         private int[] _currentFocusIds;
+        private int _pickingSlot;
 
         private RectTransform _tab1;
 
         internal static UIPlanetFocusWindow CreateWindow() =>
-            CreateWindow<UIPlanetFocusWindow>("UIPlanetFocusWindow", "星球基地".TranslateFromJson());
+            ProjectGenesis.Mod.CreateWindow<UIPlanetFocusWindow>("UIPlanetFocusWindow", "星球基地".TranslateFromJson());
 
-        public void OpenWindow() => UIUtil.OpenWindow(this);
+        // 保留小窗的尺寸和玩家拖动后的位置。
+        public override void _OnOpen() { }
 
         public override void _OnCreate()
         {
-            windowTrans = GetRectTransform(this);
+            windowTrans = GetComponent<RectTransform>();
+            CurPlanetId = 0;
             windowTrans.sizeDelta = new Vector2(380f, 250f);
 
             CreateUI();
@@ -71,7 +74,7 @@ namespace ProjectGenesis.Patches
             _tagNotSelectedSprite = _iconImgs[0].sprite;
         }
 
-        public override void _OnUpdate()
+        protected override void _OnUpdate()
         {
             if (VFInput.escape)
             {
@@ -106,10 +109,19 @@ namespace ProjectGenesis.Patches
 
         private void OnIconBtnClick(int id)
         {
-            UIRoot.instance.uiGame.itemPicker.currentType = ProjectGenesis.TableID[0];
-            UIItemPickerExtension.Popup(new Vector2(-300f, 250f), j => OnPickReturn(j, id), true,
-                itemProto => FocusIds.ContainsKey(itemProto.ID) && GameMain.data.history.TechUnlocked(itemProto.PreTechOverride));
+            if (UIItemPicker.isOpened) return;
+            _pickingSlot = id;
+            ProjectGenesis.Mod.PickItem()
+                .Position(new Vector2(-300f, 250f))
+                .InitialTab(ProjectGenesis.TableID[0])
+                .ShowLocked()
+                .Filter(CanPick)
+                .OnSelected(OnPickReturn)
+                .Open();
         }
+
+        private static bool CanPick(ItemProto item) => item != null && FocusIds.ContainsKey(item.ID)
+            && GameMain.data.history.TechUnlocked(item.PreTechOverride);
 
         private void OnIconBtnRightClick(int id)
         {
@@ -119,9 +131,10 @@ namespace ProjectGenesis.Patches
             _iconTexts[id].text = "";
         }
 
-        private void OnPickReturn(ItemProto proto, int id)
+        private void OnPickReturn(ItemProto proto)
         {
-            if (proto == null) return;
+            if (!CanPick(proto)) return;
+            int id = _pickingSlot;
 
             int currentFocusId = proto.ID;
 
