@@ -31,7 +31,7 @@ namespace ProjectGenesis.Compatibility
             foreach (RecipeProto recipe in data.Recipes)
             {
                 if (recipe.ID < 410 || recipe.ID > 412 || ProtoIds.TryGetStableKey(ProtoKind.Recipe, recipe.ID, out _)) continue;
-                if (!IsStationRecipe(recipe) || data.GetRecipe(recipe.ID + 20) != null) continue;
+                if (!IsStationRecipe(recipe) || data.TryGetRecipe(recipe.ID + 20, out _)) continue;
                 int oldId = recipe.ID;
                 recipe.ID += 20;
                 foreach (TechProto tech in LDB.techs.dataArray)
@@ -50,8 +50,7 @@ namespace ProjectGenesis.Compatibility
         {
             for (int i = 0; i < 3; i++)
             {
-                ItemProto station = data.GetItem(2110 + i);
-                if (station == null) continue;
+                if (!data.TryGetItem(2110 + i, out ItemProto station)) continue;
                 station.BuildIndex = 1207 + i;
                 if (station.ID == 2112) station.DescFields = new[] { 18, 32, 1, 40 };
             }

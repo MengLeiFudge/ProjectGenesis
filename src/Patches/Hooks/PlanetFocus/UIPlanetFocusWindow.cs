@@ -113,7 +113,7 @@ namespace ProjectGenesis.Patches
             _pickingSlot = id;
             ProjectGenesis.Mod.PickItem()
                 .Position(new Vector2(-300f, 250f))
-                .InitialTab(ProjectGenesis.TableID[0])
+                .InitialTab(ProjectGenesis.ChemicalTab)
                 .ShowLocked()
                 .Filter(CanPick)
                 .OnSelected(OnPickReturn)

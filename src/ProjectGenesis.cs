@@ -34,6 +34,7 @@ namespace ProjectGenesis
         internal static ModContext Mod { get; private set; }
         internal static ManualLogSource logger;
         internal static UIPlanetFocusWindow PlanetFocusWindow;
+        internal static TabSlot ChemicalTab { get; private set; }
         internal static int[] TableID;
         internal static string ModPath;
         internal static OptionEntry<bool> HideTechModeEntry, ShowMessageBoxEntry;
@@ -86,7 +87,7 @@ namespace ProjectGenesis
             SwapShaderPatches.AddSwapShaderMapping("VF Shaders/Forward/PBR Standard Vertex Toggle Lab",
                 Resources.Load<Shader>("Assets/genesis-models-lab/shaders/PBR Standard Vertex Toggle Lab REPLACE"));
 
-            mod.Save(Export, Import, options =>
+            mod.Save.Register(Export, Import, options =>
             {
                 options.LoadOrder = CoreLoadOrder.Preload;
                 options.LegacyDspModSaveImport = new DspModSaveImport(Import) { MaxBlockBytes = 64L * 1024 * 1024 };
@@ -111,11 +112,9 @@ namespace ProjectGenesis
                         harmony.PatchAll(type);
             }, options => options.Description = "ProjectGenesis runtime Harmony patches");
 
-            TableID = new[]
-            {
-                mod.RegisterTab("chemical", ModTextKey("化工页面"), "Assets/texpack/T基础化工").Value,
-                mod.RegisterTab("defense", ModTextKey("防御页面"), "Assets/texpack/O防御").Value,
-            };
+            ChemicalTab = mod.RegisterTab("chemical", ModTextKey("化工页面"), "Assets/texpack/T基础化工");
+            TabSlot defenseTab = mod.RegisterTab("defense", ModTextKey("防御页面"), "Assets/texpack/O防御");
+            TableID = new[] { ChemicalTab.Value, defenseTab.Value };
 
             mod.Data(data =>
             {
@@ -140,16 +139,17 @@ namespace ProjectGenesis
         private void RegisterOptions(ModContext mod)
         {
             OptionSection config = mod.OptionsSection("config");
-            OptionSection settingsPage = config.ShowInSettings();
-            HideTechModeEntry = settingsPage.BindBool("HideTechMode", true,
+            HideTechModeEntry = config.BindBool("HideTechMode", true,
                     "Enable Tech Exploration Mode, which will hide locked techs in tech tree.\n启用科技探索模式，启用后将隐藏未解锁的科技")
                 .DisplayName(ModTextKey("HideTechMode"))
-                .Tooltip(ModTextKey("HideTechModeAdditionalText"));
-            ShowMessageBoxEntry = settingsPage.BindBool("ShowMessageBox", true,
+                .Tooltip(ModTextKey("HideTechModeAdditionalText"))
+                .ShowInSettings();
+            ShowMessageBoxEntry = config.BindBool("ShowMessageBox", true,
                     "Show message when GenesisBook is loaded.\n首次加载时的提示信息")
                 .DisplayName(ModTextKey("ShowMessageBox"))
-                .Tooltip(ModTextKey("ShowMessageBoxAdditionalText"));
-            ProductOverflowEntry = settingsPage.BindChoice("ProductOverflow", "0",
+                .Tooltip(ModTextKey("ShowMessageBoxAdditionalText"))
+                .ShowInSettings();
+            ProductOverflowEntry = config.BindChoice("ProductOverflow", "0",
                     new[]
                     {
                         new OptionChoice("0", ModTextKey("默认设置")),
@@ -158,7 +158,8 @@ namespace ProjectGenesis
                     },
                     "Changing the condition for stopping production of some recipes from single product pile up to all product pile up.\n将部分配方停止生产的条件由单产物堆积改为所有产物均堆积")
                 .DisplayName(ModTextKey("ProductOverflow"))
-                .Tooltip(ModTextKey("ProductOverflowAdditionalText"));
+                .Tooltip(ModTextKey("ProductOverflowAdditionalText"))
+                .ShowInSettings();
             overflowSubscription = ProductOverflowEntry.OnChanged(UpdateOverflowMasks);
             EmissionScaleEntry = config.BindFloat("EmissionScale", 1f,
                 "Multiplier of emission injected into planet atmosphere pool when burning fuel (0 to disable).\n排污倍率：燃料燃烧注入大气池的排放物倍率（0 为关闭排污）");

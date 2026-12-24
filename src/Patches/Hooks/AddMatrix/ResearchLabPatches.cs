@@ -56,7 +56,7 @@ namespace ProjectGenesis.Patches
                     new CodeMatch(OpCodes.Ldloc_S), new CodeMatch(OpCodes.Ldc_I4_1), new CodeMatch(OpCodes.Stelem_I1))
                 .Advance(2).RemoveInstructions(2).Insert(Transpilers.EmitDelegate<System.Action<bool[], int>>((used, index) =>
                 {
-                    int colors = index >= Matrices.VanillaCount && index < Matrices.Count ? CompositeColors(Matrices.GetItemId(index)) : 0;
+                    int colors = index >= Matrices.VanillaCount && Matrices.TryGetItemId(index, out int itemId) ? CompositeColors(itemId) : 0;
                     if (colors == 0) used[index] = true;
                     for (int i = 0; colors != 0; i++, colors >>= 1) used[i] |= (colors & 1) != 0;
                 })).InstructionEnumeration();

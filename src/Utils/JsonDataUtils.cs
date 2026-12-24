@@ -25,8 +25,7 @@ namespace ProjectGenesis.Utils
         {
             foreach (TechProtoJson json in GetJsonContent<TechProtoJson>("techs"))
             {
-                TechProto existing = data.GetTech(json.ID);
-                if (existing != null) json.ToProto(existing);
+                if (data.TryGetTech(json.ID, out TechProto existing)) json.ToProto(existing);
                 else data.RegisterTech(json.ToProto());
             }
 
@@ -39,7 +38,7 @@ namespace ProjectGenesis.Utils
             foreach (ItemProtoJson json in GetJsonContent<ItemProtoJson>("items_vanilla"))
             {
                 json.GridIndex = GetTableID(json.GridIndex);
-                ItemProto item = data.GetItem(json.ID);
+                if (!data.TryGetItem(json.ID, out ItemProto item)) continue;
                 if (item.IconPath != json.IconPath) mod.RegisterCargoIconDesc(item.ID, IconDescUtils.GetIconDesc(item.ID));
                 json.ToProto(item);
             }
@@ -48,8 +47,9 @@ namespace ProjectGenesis.Utils
             foreach (RecipeProtoJson json in GetJsonContent<RecipeProtoJson>("recipes"))
             {
                 json.GridIndex = GetTableID(json.GridIndex);
-                RecipeProto existing = data.GetRecipe(json.ID);
-                RecipeProto recipe = existing != null ? json.ToProto(existing) : data.RegisterRecipe(json.ToProto());
+                RecipeProto recipe = data.TryGetRecipe(json.ID, out RecipeProto existing)
+                    ? json.ToProto(existing)
+                    : data.RegisterRecipe(json.ToProto());
                 if (json.Overflow == RecipeOverflowMasks.None) continue;
                 OverflowMasks.Add(recipe, json.Overflow);
                 if (string.Equals(ProjectGenesis.ProductOverflowEntry.Value, "2", StringComparison.Ordinal))
@@ -91,10 +91,12 @@ namespace ProjectGenesis.Utils
             foreach (PrefabDescJson json in GetJsonContent<PrefabDescJson>("prefabDescs"))
             {
                 if (json.ModelID == ProtoID.M大气采集器) CopyModelUtils.AddAtmosphericCollectStation(data, json);
-                else json.ToPrefabDesc((data.GetModel(json.ModelID) ?? LDB.models.Select(json.ModelID)).prefabDesc);
+                else json.ToPrefabDesc((data.TryGetModel(json.ModelID, out ModelProto model) ? model : LDB.models.Select(json.ModelID)).prefabDesc);
             }
 
-            PrefabDesc megaPumper = (data.GetModel(ProtoID.M大抽水机) ?? LDB.models.Select(ProtoID.M大抽水机)).prefabDesc;
+            PrefabDesc megaPumper = (data.TryGetModel(ProtoID.M大抽水机, out ModelProto megaPumperModel)
+                ? megaPumperModel
+                : LDB.models.Select(ProtoID.M大抽水机)).prefabDesc;
             megaPumper.waterPoints = new[] { Vector3.zero };
             megaPumper.portPoses = new[] { megaPumper.portPoses[0] };
         }
